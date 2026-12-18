@@ -112,6 +112,9 @@ Output format is inferred from the `-o` file extension (or `--ext` in batch mode
 | `--golden PATH` | *(none)* | File path (or directory in batch mode) | Verifies dimensions, mode, pixel data, and palette against a reference image (or matching relative paths in a reference directory). Prints mismatches to `stderr` and exits with code `1` on failure. |
 
 ---
+## HTML Builder App
+
+directorize-builder.html allows you to build a correctly-formatted terminal command by simply selecting the desired options. Copy-paste the resulting command into terminal.
 
 ## How Custom Dither Patterns (`--dither-pattern`) Work
 
