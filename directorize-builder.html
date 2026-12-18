@@ -1,0 +1,496 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Directorize Command Builder</title>
+<style>
+  :root {
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    color: #1f2937;
+    background: #f3f4f6;
+    --accent: #4f46e5;
+    --accent-soft: #eef2ff;
+    --border: #d1d5db;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px 16px 60px; }
+  .wrap { max-width: 860px; margin: 0 auto; }
+  h1 { font-size: 1.35rem; margin: 0 0 4px; }
+  .sub { color: #6b7280; font-size: 0.875rem; margin: 0 0 20px; }
+  fieldset {
+    background: #fff; border: 1px solid var(--border); border-radius: 10px;
+    margin: 0 0 16px; padding: 14px 16px 16px;
+  }
+  legend { font-weight: 600; font-size: 0.9rem; padding: 0 6px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px 18px; }
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field.span2 { grid-column: 1 / -1; }
+  label { font-size: 0.78rem; font-weight: 600; color: #374151; }
+  .hint { font-size: 0.72rem; color: #6b7280; font-weight: 400; }
+  input[type="text"], input[type="number"], select {
+    padding: 7px 9px; border: 1px solid var(--border); border-radius: 6px;
+    font-size: 0.85rem; background: #fff; width: 100%;
+  }
+  input[type="color"] { width: 100%; height: 34px; padding: 2px; border: 1px solid var(--border); border-radius: 6px; background: #fff; }
+  input:disabled, select:disabled { background: #f3f4f6; color: #9ca3af; }
+  .filepair { display: flex; gap: 6px; }
+  .filepair input { flex: 1; }
+  .filepair button, .copybtn {
+    padding: 6px 10px; font-size: 0.78rem; border: 1px solid var(--border);
+    border-radius: 6px; background: var(--accent-soft); color: var(--accent);
+    cursor: pointer; white-space: nowrap; font-weight: 600;
+  }
+  .filepair button:hover, .copybtn:hover { background: #e0e7ff; }
+  .checks { display: flex; flex-wrap: wrap; gap: 8px 22px; padding-top: 2px; }
+  .check { display: flex; align-items: flex-start; gap: 6px; font-size: 0.82rem; }
+  .check input { margin-top: 2px; }
+  .check .hint { display: block; }
+  .output-panel {
+    background: #111827; border-radius: 10px; padding: 16px; margin-top: 4px;
+  }
+  .output-panel .topbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+  .output-panel .topbar span { color: #9ca3af; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; }
+  .copybtn { background: #1f2937; border-color: #374151; color: #a5b4fc; }
+  .copybtn:hover { background: #374151; }
+  pre {
+    margin: 0; color: #d1fae5; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 0.83rem; line-height: 1.55; white-space: pre-wrap; word-break: break-all;
+  }
+  .notes { font-size: 0.75rem; color: #6b7280; margin-top: 10px; line-height: 1.5; }
+  .notes code { background: #e5e7eb; padding: 1px 4px; border-radius: 3px; font-size: 0.72rem; }
+  .warn { color: #b45309; font-size: 0.75rem; min-height: 1em; margin-top: 6px; }
+  .badge {
+    display: inline-block; font-size: 0.65rem; font-weight: 700; padding: 1px 6px;
+    border-radius: 999px; background: var(--accent-soft); color: var(--accent);
+    vertical-align: 1px; margin-left: 4px;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Directorize Command Builder</h1>
+  <p class="sub">Pick your options below, then copy the generated command into a terminal. Works with <code>directorize.py</code>.</p>
+
+  <fieldset>
+    <legend>Input &amp; Output</legend>
+    <div class="grid">
+      <div class="field span2">
+        <label>Input file or folder <span class="hint">(choose a folder for batch mode)</span></label>
+        <div class="filepair">
+          <input type="text" id="input" placeholder="photo.jpg or frames/" />
+          <button type="button" id="pick-input-file">Choose file&hellip;</button>
+          <button type="button" id="pick-input-dir">Choose folder&hellip;</button>
+        </div>
+      </div>
+      <div class="field span2">
+        <label>Output <span class="hint">(single file: path + extension, e.g. out.png &middot; batch: output directory)</span></label>
+        <div class="filepair">
+          <input type="text" id="output" placeholder="bg.png or out_frames/" />
+          <button type="button" id="pick-output">Save as&hellip;</button>
+        </div>
+      </div>
+      <div class="field">
+        <label>Script path <span class="hint">shown in the command</span></label>
+        <input type="text" id="script" value="directorize.py" />
+      </div>
+      <div class="field">
+        <label>Python command</label>
+        <select id="python">
+          <option value="python3">python3</option>
+          <option value="python">python</option>
+          <option value="py">py</option>
+        </select>
+      </div>
+    </div>
+    <div class="warn" id="io-warn"></div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Resize <span class="hint">(stage resolution)</span></legend>
+    <div class="grid">
+      <div class="field">
+        <label>Size <span class="hint">WxH, leave blank to keep original</span></label>
+        <input type="text" id="size" placeholder="640x480" />
+      </div>
+      <div class="field">
+        <label>Fit <span class="hint">requires Size</span></label>
+        <select id="fit">
+          <option value="stretch" selected>stretch (default)</option>
+          <option value="contain">contain</option>
+          <option value="cover">cover</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Upscale <span class="hint">post-dither nearest-neighbor, 1 = off</span></label>
+        <input type="number" id="upscale" min="1" step="1" value="1" />
+      </div>
+    </div>
+  </fieldset>
+
+  <fieldset id="fs8">
+    <legend>Color (8-bit mode)</legend>
+    <div class="grid">
+      <div class="field">
+        <label>Colors <span class="hint">adaptive palette size, 1&ndash;256</span></label>
+        <input type="number" id="colors" min="1" max="256" step="1" value="256" />
+      </div>
+      <div class="field">
+        <label>Dither</label>
+        <select id="dither">
+          <option value="">auto (fs, or pattern if a pattern tile is set)</option>
+          <option value="fs">fs</option>
+          <option value="none">none</option>
+          <option value="bayer4">bayer4</option>
+          <option value="bayer8">bayer8</option>
+          <option value="pattern">pattern</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Palette <span class="hint">fixed CLUT</span></label>
+        <select id="palette-mode">
+          <option value="">none (adaptive)</option>
+          <option value="mac-system">mac-system (256)</option>
+          <option value="mac-16">mac-16 (16)</option>
+          <option value="websafe">websafe (216)</option>
+          <option value="file">from file&hellip;</option>
+        </select>
+      </div>
+      <div class="field" id="palette-file-field" style="display:none">
+        <label>Palette file <span class="hint">.act / .png / .gif / any image</span></label>
+        <div class="filepair">
+          <input type="text" id="palette-file" placeholder="palette.act" />
+          <button type="button" id="pick-palette">Choose&hellip;</button>
+        </div>
+      </div>
+      <div class="field span2">
+        <label>Dither pattern tile <span class="hint">custom ordered-dither image, any WxH</span></label>
+        <div class="filepair">
+          <input type="text" id="dither-pattern" placeholder="tile.png" />
+          <button type="button" id="pick-pattern">Choose&hellip;</button>
+        </div>
+      </div>
+      <div class="field">
+        <label>Posterize <span class="hint">2^N pre-pass colors, 0 = off</span></label>
+        <input type="number" id="posterize" min="0" max="7" step="1" value="0" />
+      </div>
+      <div class="field">
+        <label>Blur <span class="hint">pre-pass Gaussian radius, 0 = off</span></label>
+        <input type="number" id="blur" min="0" step="0.1" value="0" />
+      </div>
+      <div class="field">
+        <label>K-means <span class="hint">palette refinement passes</span></label>
+        <input type="number" id="kmeans" min="0" step="1" value="0" />
+      </div>
+      <div class="field">
+        <label>Background color <span class="hint">flattens transparency</span></label>
+        <div class="checks">
+          <label class="check"><input type="checkbox" id="bg-enable" /> use</label>
+          <input type="color" id="bg-color" value="#000000" />
+        </div>
+      </div>
+      <div class="field">
+        <label>&nbsp;</label>
+        <label class="check"><input type="checkbox" id="per-frame-palette" /> Per-frame palette <span class="hint">animated GIFs only</span></label>
+      </div>
+    </div>
+  </fieldset>
+
+  <fieldset id="fs1">
+    <legend>1-bit Mode <span class="check" style="display:inline"><input type="checkbox" id="bit1" style="margin-left:8px" /> enable <span class="badge">--1bit</span></span></legend>
+    <div class="grid">
+      <div class="field">
+        <label>1-bit dither <span class="hint">conversion method</span></label>
+        <select id="bit1-dither">
+          <option value="">auto (none, or pattern if a tile is set)</option>
+          <option value="none">none (hard threshold)</option>
+          <option value="atkinson">atkinson (1984 MacPaint)</option>
+          <option value="fs">fs (Floyd-Steinberg)</option>
+          <option value="stucki">stucki (1981)</option>
+          <option value="bayer4">bayer4</option>
+          <option value="bayer8">bayer8</option>
+          <option value="pattern">pattern</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Threshold <span class="hint">0&ndash;255, default 128</span></label>
+        <input type="number" id="threshold" min="0" max="255" step="1" value="128" />
+      </div>
+      <div class="field">
+        <label>Gamma <span class="hint">1 = off, 1.8 = classic Mac</span></label>
+        <input type="number" id="gamma" min="0.01" step="0.05" value="1.0" />
+      </div>
+      <div class="field">
+        <label>Transparency <span class="hint">2-color indexed PNG/GIF ink</span></label>
+        <div class="checks">
+          <label class="check"><input type="checkbox" id="transparent-white" /> transparent white</label>
+          <label class="check"><input type="checkbox" id="transparent-black" /> transparent black</label>
+        </div>
+      </div>
+      <div class="field">
+        <label>&nbsp;</label>
+        <label class="check"><input type="checkbox" id="invert" /> Invert black &amp; white</label>
+      </div>
+      <div class="field">
+        <label>Alt black <span class="hint"><span class="badge">--alt-black</span> recolor black pixels</span></label>
+        <div class="checks">
+          <label class="check"><input type="checkbox" id="alt-black-enable" /> use</label>
+          <input type="color" id="alt-black" value="#001a00" />
+        </div>
+      </div>
+      <div class="field">
+        <label>Alt white <span class="hint"><span class="badge">--alt-white</span> recolor white pixels (e.g. green CRT)</span></label>
+        <div class="checks">
+          <label class="check"><input type="checkbox" id="alt-white-enable" /> use</label>
+          <input type="color" id="alt-white" value="#33ff33" />
+        </div>
+      </div>
+    </div>
+  </fieldset>
+
+  <fieldset id="fsbatch">
+    <legend>Batch Mode <span class="hint">(applies when the input is a folder)</span></legend>
+    <div class="checks">
+      <label class="check"><input type="checkbox" id="recursive" /> Recursive <span class="hint">mirror subfolder structure</span></label>
+      <label class="check"><input type="checkbox" id="shared-palette" /> Shared palette <span class="hint">one master SuperPalette</span></label>
+    </div>
+    <div class="grid" style="margin-top:12px">
+      <div class="field">
+        <label>Output extension <span class="hint">convert all outputs to&hellip;</span></label>
+        <select id="ext">
+          <option value="">keep each file's extension</option>
+          <option value=".png">.png</option>
+          <option value=".gif">.gif</option>
+          <option value=".bmp">.bmp</option>
+          <option value=".tif">.tif</option>
+          <option value=".tiff">.tiff</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Golden reference <span class="hint">verify pixel + palette identity</span></label>
+        <div class="filepair">
+          <input type="text" id="golden" placeholder="reference.png (optional)" />
+          <button type="button" id="pick-golden">Choose&hellip;</button>
+        </div>
+      </div>
+    </div>
+  </fieldset>
+
+  <div class="output-panel">
+    <div class="topbar">
+      <span>Generated command</span>
+      <button type="button" class="copybtn" id="copy">Copy</button>
+    </div>
+    <pre id="cmd"></pre>
+    <div class="notes">
+      Tip: browsers can't read full local file paths for privacy, so the Choose&hellip; buttons fill in the file
+      (or folder, in batch mode) name &mdash; edit the fields if you need a fuller path. Quote marks are added
+      automatically around paths containing spaces.
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+
+  // ---- file pickers (fill in the picked name; paths stay editable) ----
+  function wirePick(btnId, inputId, opts) {
+    $(btnId).addEventListener("click", function () {
+      var inp = document.createElement("input");
+      inp.type = "file";
+      if (opts.accept) inp.accept = opts.accept;
+      if (opts.dir) inp.webkitdirectory = true;
+      inp.addEventListener("change", function () {
+        if (!inp.files || !inp.files.length) return;
+        var f = inp.files[0];
+        var v = (!opts.dir && f.webkitRelativePath) ? f.webkitRelativePath : f.name;
+        $(inputId).value = v;
+        build();
+      });
+      inp.click();
+    });
+    $(inputId).addEventListener("input", build);
+  }
+
+  wirePick("pick-input-file", "input", {});
+  wirePick("pick-input-dir", "input", { dir: true });
+  wirePick("pick-palette", "palette-file", { accept: ".act,.png,.gif,.jpg,.jpeg,.bmp,.tif,.tiff,.webp" });
+  wirePick("pick-pattern", "dither-pattern", { accept: "image/*" });
+  wirePick("pick-golden", "golden", { accept: "image/*" });
+
+  // Output "save as" has no browser equivalent; open a plain picker as a helper.
+  $("pick-output").addEventListener("click", function () {
+    var inp = document.createElement("input");
+    inp.type = "file";
+    inp.addEventListener("change", function () {
+      if (!inp.files || !inp.files.length) return;
+      var f = inp.files[0];
+      var rel = f.webkitRelativePath || f.name;
+      // Suggest a sibling name with a processed suffix.
+      var dot = rel.lastIndexOf(".");
+      var suggestion = dot > 0 ? rel.slice(0, dot) + "_8bit" + rel.slice(dot) : rel + "_out.png";
+      $("output").value = suggestion;
+      build();
+    });
+    inp.click();
+  });
+  $("output").addEventListener("input", build);
+
+  // ---- show/hide palette file field ----
+  $("palette-mode").addEventListener("change", function () {
+    $("palette-file-field").style.display = this.value === "file" ? "" : "none";
+    build();
+  });
+
+  // ---- mutual exclusion: transparent white vs black ----
+  $("transparent-white").addEventListener("change", function () {
+    if (this.checked) $("transparent-black").checked = false;
+    build();
+  });
+  $("transparent-black").addEventListener("change", function () {
+    if (this.checked) $("transparent-white").checked = false;
+    build();
+  });
+
+  // ---- background color toggle ----
+  $("bg-enable").addEventListener("change", build);
+  $("bg-color").addEventListener("input", build);
+
+  // ---- 1-bit alt color toggles ----
+  $("alt-black-enable").addEventListener("change", build);
+  $("alt-black").addEventListener("input", build);
+  $("alt-white-enable").addEventListener("change", build);
+  $("alt-white").addEventListener("input", build);
+
+  ["script", "python", "size", "fit", "upscale", "colors", "dither", "posterize",
+   "blur", "kmeans", "bit1", "bit1-dither", "threshold", "gamma", "invert",
+   "recursive", "shared-palette", "ext"].forEach(function (id) {
+    $(id).addEventListener("input", build);
+    $(id).addEventListener("change", build);
+  });
+
+  function q(s) {
+    s = String(s).trim();
+    return /\s/.test(s) ? '"' + s.replace(/"/g, '\\"') + '"' : s;
+  }
+  function num(id) {
+    var v = parseFloat($(id).value);
+    return isFinite(v) ? v : null;
+  }
+
+  function build() {
+    var input = $("input").value.trim();
+    var output = $("output").value.trim();
+    var script = $("script").value.trim() || "directorize.py";
+    var is1bit = $("bit1").checked;
+
+    // Alt colors only apply in 1-bit mode: disable their controls otherwise.
+    ["alt-black-enable", "alt-black", "alt-white-enable", "alt-white"].forEach(function (id) {
+      $(id).disabled = !is1bit;
+    });
+    var looksBatch = /\/\s*$/.test(input) || (!input && false); // trailing slash = folder
+
+    var warn = [];
+    if (!input || !output) {
+      warn.push("Set an input and an output to generate the command.");
+    }
+    $("io-warn").textContent = warn.join(" ");
+
+    var parts = [$("python").value, q(script)];
+    if (input) parts.push(q(input));
+    if (output) parts.push("-o", q(output));
+
+    // Resize
+    var size = $("size").value.trim().toLowerCase();
+    if (size) parts.push("--size", size);
+    var fit = $("fit").value;
+    if (size && fit !== "stretch") parts.push("--fit", fit);
+    var up = num("upscale");
+    if (up !== null && up > 1) parts.push("--upscale", String(Math.round(up)));
+
+    // Gamma applies in both modes
+    var gamma = num("gamma");
+    if (gamma !== null && gamma !== 1.0) parts.push("--gamma", String(gamma));
+
+    if (is1bit) {
+      parts.push("--1bit");
+      var d1 = $("bit1-dither").value;
+      var hasPattern = $("dither-pattern").value.trim() !== "";
+      if (d1 && !(d1 === "none" && !hasPattern)) parts.push("--1bit-dither", d1);
+      var th = num("threshold");
+      if (th !== null && th !== 128) parts.push("--threshold", String(Math.round(th)));
+      if ($("invert").checked) parts.push("--invert");
+      if ($("transparent-white").checked) parts.push("--transparent-white");
+      if ($("transparent-black").checked) parts.push("--transparent-black");
+      if ($("alt-black-enable").checked) parts.push("--alt-black", $("alt-black").value);
+      if ($("alt-white-enable").checked) parts.push("--alt-white", $("alt-white").value);
+    } else {
+      var colors = num("colors");
+      if (colors !== null && Math.round(colors) !== 256) parts.push("--colors", String(Math.round(colors)));
+      var d8 = $("dither").value;
+      if (d8) parts.push("--dither", d8);
+      var pm = $("palette-mode").value;
+      if (pm === "file") {
+        var pf = $("palette-file").value.trim();
+        if (pf) parts.push("--palette", q(pf));
+      } else if (pm) {
+        parts.push("--palette", pm);
+      }
+      var post = num("posterize");
+      if (post !== null && post > 0) parts.push("--posterize", String(Math.round(post)));
+      var blur = num("blur");
+      if (blur !== null && blur > 0) parts.push("--blur", String(blur));
+      var km = num("kmeans");
+      if (km !== null && km > 0) parts.push("--kmeans", String(Math.round(km)));
+      if ($("bg-enable").checked) parts.push("--bg-color", $("bg-color").value);
+      if ($("per-frame-palette").checked) parts.push("--per-frame-palette");
+    }
+
+    // Custom dither pattern (valid in both modes)
+    var pat = $("dither-pattern").value.trim();
+    if (pat) parts.push("--dither-pattern", q(pat));
+
+    // Batch options (always offered; the script ignores them for single files)
+    if ($("recursive").checked) parts.push("--recursive");
+    var ext = $("ext").value;
+    if (ext) parts.push("--ext", ext);
+    if ($("shared-palette").checked) parts.push("--shared-palette");
+    var golden = $("golden").value.trim();
+    if (golden) parts.push("--golden", q(golden));
+
+    // Cross-mode validation notes
+    var notes = [];
+    if (is1bit && pm) notes.push("--palette does not apply in 1-bit mode (remove it).");
+    if (is1bit && $("transparent-white").checked && ext === ".bmp") notes.push("BMP does not support transparency; use --ext .png or .gif.");
+    if ($("bg-enable").checked && ($("transparent-white").checked || $("transparent-black").checked)) notes.push("--bg-color is ignored alongside 1-bit transparency flags.");
+    if (!is1bit && ($("alt-black-enable").checked || $("alt-white-enable").checked)) notes.push("--alt-black / --alt-white only apply in 1-bit mode (enable 1-bit mode).");
+    var cmdText = parts.join(" ");
+    $("cmd").textContent = notes.length ? cmdText + "\n\n# note: " + notes.join(" ") : cmdText;
+  }
+
+  $("copy").addEventListener("click", function () {
+    var text = $("cmd").textContent;
+    function done(ok) {
+      var b = $("copy");
+      b.textContent = ok ? "Copied!" : "Copy failed";
+      setTimeout(function () { b.textContent = "Copy"; }, 1400);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(false); });
+    } else {
+      var ta = document.createElement("textarea");
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      var ok = document.execCommand("copy");
+      document.body.removeChild(ta);
+      done(ok);
+    }
+  });
+
+  build();
+})();
+</script>
+</body>
+</html>
